@@ -4,9 +4,9 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(7);
+select plan(10);
 
--- Three disposable fixture identities. Profile bootstrap runs through the auth trigger.
+-- Three disposable fixture identities. Profile bootstrap runs through the Auth trigger.
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_user_meta_data, created_at, updated_at
@@ -34,7 +34,25 @@ select lives_ok(
   'member can send message as their own identity'
 );
 
+-- The sender can edit content; database trigger timestamps the edit.
+select lives_ok(
+  format(
+    'update public.messages set content = %L where conversation_id = %L',
+    'Edited regression test',
+    (select id from nexa_test_chat)
+  ),
+  'member can edit message content'
+);
+select ok(
+  (select edited_at is not null from public.messages where conversation_id = (select id from nexa_test_chat)),
+  'edited_at is set by the database trigger'
+);
+
+-- Verify sensitive columns are not update-granted to the authenticated role.
 reset role;
+select ok(not has_column_privilege('authenticated', 'public.messages', 'sender_id', 'UPDATE'), 'sender_id cannot be updated by authenticated clients');
+select ok(not has_column_privilege('authenticated', 'public.messages', 'conversation_id', 'UPDATE'), 'conversation_id cannot be updated by authenticated clients');
+
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 set local role authenticated;
 select is(
