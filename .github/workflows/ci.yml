@@ -24,6 +24,7 @@ jobs:
 
   database-security:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,8 +32,12 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: Start disposable local Supabase stack
-        run: supabase start
+      - name: Start disposable database-only Supabase stack
+        run: >-
+          supabase start
+          --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Verify local database is healthy
+        run: supabase status
       - name: Apply migrations to disposable database
         run: supabase db reset
       - name: Run database security regression tests
@@ -42,3 +47,27 @@ jobs:
       - name: Stop local Supabase stack
         if: always()
         run: supabase stop
+
+  live-auth-isolation:
+    if: ${{ vars.NEXA_LIVE_TEST_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Verify two-account sign-in and private-chat isolation
+        run: npm run test:live-auth
+        env:
+          NEXA_SUPABASE_URL: ${{ secrets.NEXA_SUPABASE_URL }}
+          NEXA_SUPABASE_ANON_KEY: ${{ secrets.NEXA_SUPABASE_ANON_KEY }}
+          NEXA_TEST_A_EMAIL: ${{ secrets.NEXA_TEST_A_EMAIL }}
+          NEXA_TEST_A_PASSWORD: ${{ secrets.NEXA_TEST_A_PASSWORD }}
+          NEXA_TEST_B_EMAIL: ${{ secrets.NEXA_TEST_B_EMAIL }}
+          NEXA_TEST_B_PASSWORD: ${{ secrets.NEXA_TEST_B_PASSWORD }}
+          NEXA_TEST_C_EMAIL: ${{ secrets.NEXA_TEST_C_EMAIL }}
+          NEXA_TEST_C_PASSWORD: ${{ secrets.NEXA_TEST_C_PASSWORD }}
