@@ -1,0 +1,87 @@
+-- NEXA phase-1 RLS and direct-conversation regression tests.
+-- Run with Supabase CLI against a disposable local database: supabase test db.
+begin;
+
+create extension if not exists pgtap;
+
+select plan(7);
+
+-- Three disposable fixture identities. Profile bootstrap runs through the auth trigger.
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_user_meta_data, created_at, updated_at
+) values
+  ('10000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'nexa-test-a@example.invalid', '', now(), '{"username":"nexa_test_a","display_name":"Test A"}'::jsonb, now(), now()),
+  ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'nexa-test-b@example.invalid', '', now(), '{"username":"nexa_test_b","display_name":"Test B"}'::jsonb, now(), now()),
+  ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'nexa-test-c@example.invalid', '', now(), '{"username":"nexa_test_c","display_name":"Test C"}'::jsonb, now(), now());
+
+-- Caller A creates a direct conversation with B through the authorized RPC.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+create temporary table nexa_test_chat (id uuid);
+insert into nexa_test_chat
+select public.create_direct_conversation('10000000-0000-4000-8000-000000000002');
+select ok((select id is not null from nexa_test_chat), 'authenticated user can create direct chat through RPC');
+
+-- A sends a message as self.
+select lives_ok(
+  format(
+    'insert into public.messages (conversation_id, sender_id, content) values (%L, %L, %L)',
+    (select id from nexa_test_chat),
+    '10000000-0000-4000-8000-000000000001',
+    'RLS regression test'
+  ),
+  'member can send message as their own identity'
+);
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+set local role authenticated;
+select is(
+  (select count(*)::integer from public.messages),
+  1,
+  'other conversation member can read the message'
+);
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+set local role authenticated;
+select is(
+  (select count(*)::integer from public.messages),
+  0,
+  'non-member cannot read private conversation messages'
+);
+
+select throws_ok(
+  format(
+    'insert into public.messages (conversation_id, sender_id, content) values (%L, %L, %L)',
+    (select id from nexa_test_chat),
+    '10000000-0000-4000-8000-000000000002',
+    'spoofed sender'
+  ),
+  '42501',
+  null,
+  'non-member cannot insert message or spoof another sender'
+);
+
+select throws_ok(
+  format(
+    'insert into public.conversation_members (conversation_id, user_id) values (%L, %L)',
+    (select id from nexa_test_chat),
+    '10000000-0000-4000-8000-000000000003'
+  ),
+  '42501',
+  null,
+  'user cannot self-join an arbitrary conversation'
+);
+
+select throws_ok(
+  $$insert into public.conversations (created_by, is_group) values ('10000000-0000-4000-8000-000000000003', false)$$,
+  '42501',
+  null,
+  'authenticated user cannot create orphan conversation rows directly'
+);
+
+reset role;
+select * from finish();
+rollback;
