@@ -4,7 +4,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(10);
+select plan(12);
 
 -- Three disposable fixture identities. Profile bootstrap runs through the Auth trigger.
 insert into auth.users (
@@ -48,10 +48,12 @@ select ok(
   'edited_at is set by the database trigger'
 );
 
--- Verify sensitive columns are not update-granted to the authenticated role.
+-- Verify protected message and membership identity columns are not update-granted.
 reset role;
 select ok(not has_column_privilege('authenticated', 'public.messages', 'sender_id', 'UPDATE'), 'sender_id cannot be updated by authenticated clients');
-select ok(not has_column_privilege('authenticated', 'public.messages', 'conversation_id', 'UPDATE'), 'conversation_id cannot be updated by authenticated clients');
+select ok(not has_column_privilege('authenticated', 'public.messages', 'conversation_id', 'UPDATE'), 'message conversation_id cannot be updated by authenticated clients');
+select ok(not has_column_privilege('authenticated', 'public.conversation_members', 'conversation_id', 'UPDATE'), 'membership conversation_id cannot be updated by authenticated clients');
+select ok(not has_column_privilege('authenticated', 'public.conversation_members', 'user_id', 'UPDATE'), 'membership user_id cannot be updated by authenticated clients');
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 set local role authenticated;
