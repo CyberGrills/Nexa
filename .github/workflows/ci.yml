@@ -37,6 +37,8 @@ jobs:
         run: supabase db reset
       - name: Run database security regression tests
         run: supabase test db
+      - name: Test concurrent direct-chat idempotency
+        run: bash supabase/tests/database/concurrent_direct_chat.sh
       - name: Stop local Supabase stack
         if: always()
         run: supabase stop
