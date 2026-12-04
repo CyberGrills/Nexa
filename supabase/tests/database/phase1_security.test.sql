@@ -6,14 +6,16 @@ create extension if not exists pgtap;
 
 select plan(18);
 
--- Three disposable fixture identities. Profile bootstrap runs through the Auth trigger.
+-- Four disposable fixture identities. D is an outsider to both conversations.
+-- Profile bootstrap runs through the Auth trigger.
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_user_meta_data, created_at, updated_at
 ) values
   ('10000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'nexa-test-a@example.invalid', '', now(), '{"username":"nexa_test_a","display_name":"Test A"}'::jsonb, now(), now()),
   ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'nexa-test-b@example.invalid', '', now(), '{"username":"nexa_test_b","display_name":"Test B"}'::jsonb, now(), now()),
-  ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'nexa-test-c@example.invalid', '', now(), '{"username":"nexa_test_c","display_name":"Test C"}'::jsonb, now(), now());
+  ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'nexa-test-c@example.invalid', '', now(), '{"username":"nexa_test_c","display_name":"Test C"}'::jsonb, now(), now()),
+  ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'nexa-test-d@example.invalid', '', now(), '{"username":"nexa_test_d","display_name":"Test D"}'::jsonb, now(), now());
 
 -- Caller A creates a direct conversation with B through the authorized RPC.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
@@ -102,8 +104,9 @@ select is(
   'A cannot read messages from B private conversation'
 );
 
+-- D is not a member of either conversation and must not read private messages.
 reset role;
-select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 set local role authenticated;
 select is(
   (select count(*)::integer from public.messages),
@@ -127,7 +130,7 @@ select throws_ok(
   format(
     'insert into public.conversation_members (conversation_id, user_id) values (%L, %L)',
     (select id from nexa_test_chat),
-    '10000000-0000-4000-8000-000000000003'
+    '10000000-0000-4000-8000-000000000004'
   ),
   '42501',
   null,
@@ -135,7 +138,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$insert into public.conversations (created_by, is_group) values ('10000000-0000-4000-8000-000000000003', false)$$,
+  $$insert into public.conversations (created_by, is_group) values ('10000000-0000-4000-8000-000000000004', false)$$,
   '42501',
   null,
   'authenticated user cannot create orphan conversation rows directly'
