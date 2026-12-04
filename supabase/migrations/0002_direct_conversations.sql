@@ -13,6 +13,12 @@ begin
   if target_user_id is null or target_user_id = caller_id then raise exception 'Choose another user'; end if;
   if not exists (select 1 from public.profiles where id = target_user_id) then raise exception 'User not found'; end if;
 
+  -- Serialize concurrent attempts for this user pair to avoid duplicate direct chats.
+  perform pg_advisory_xact_lock(
+    hashtext(least(caller_id::text, target_user_id::text)),
+    hashtext(greatest(caller_id::text, target_user_id::text))
+  );
+
   select c.id into conversation_id
   from public.conversations c
   join public.conversation_members a on a.conversation_id = c.id and a.user_id = caller_id
