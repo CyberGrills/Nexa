@@ -4,7 +4,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(13);
+select plan(17);
 
 -- Three disposable fixture identities. Profile bootstrap runs through the Auth trigger.
 insert into auth.users (
@@ -61,6 +61,45 @@ select is(
   (select count(*)::integer from public.messages),
   1,
   'other conversation member can read the message'
+);
+
+-- B owns a separate private chat with C. A must not discover its conversation,
+-- membership rows, or messages even though A can access a different chat with B.
+create temporary table nexa_private_chat (id uuid);
+insert into nexa_private_chat
+select public.create_direct_conversation('10000000-0000-4000-8000-000000000003');
+select lives_ok(
+  format(
+    'insert into public.messages (conversation_id, sender_id, content) values (%L, %L, %L)',
+    (select id from nexa_private_chat),
+    '10000000-0000-4000-8000-000000000002',
+    'B and C private message'
+  ),
+  'B can send a message in the separate B-C conversation'
+);
+select is(
+  (select count(*)::integer from public.messages where conversation_id = (select id from nexa_private_chat)),
+  1,
+  'B can read messages in the B-C conversation'
+);
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+select is(
+  (select count(*)::integer from public.conversations where id = (select id from nexa_private_chat)),
+  0,
+  'A cannot read B private conversation metadata'
+);
+select is(
+  (select count(*)::integer from public.conversation_members where conversation_id = (select id from nexa_private_chat)),
+  0,
+  'A cannot read B private conversation membership'
+);
+select is(
+  (select count(*)::integer from public.messages where conversation_id = (select id from nexa_private_chat)),
+  0,
+  'A cannot read messages from B private conversation'
 );
 
 reset role;
