@@ -4,7 +4,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(17);
+select plan(18);
 
 -- Three disposable fixture identities. Profile bootstrap runs through the Auth trigger.
 insert into auth.users (
