@@ -21,6 +21,30 @@ NEXA is built around reliable, private conversations. Preserve existing authenti
 - Work on feature branches and submit pull requests; do not merge without explicit approval.
 - Document migrations, environment variables, and manual setup steps.
 
-## Status
+## Database security CI
 
-Repository initialized. Application source and stack details have not yet been added to this repository.
+The pull-request database job starts a disposable, database-only Supabase stack. It excludes services not required by SQL migrations and pgTAP so CI does not need to boot the full local platform. It then resets the local database, applies all migrations, runs the pgTAP security suite, and checks concurrent direct-chat creation.
+
+## Optional live authentication and isolation test
+
+The live test is deliberately opt-in and must target a dedicated NEXA staging Supabase project, never production. It signs in three dedicated test identities:
+
+- **A:** outsider attempting to access B-C's private conversation.
+- **B:** owner creating and reading the private B-C conversation.
+- **C:** B's conversation peer.
+
+Set the repository variable `NEXA_LIVE_TEST_ENABLED=true` and configure these GitHub Actions secrets:
+
+- `NEXA_SUPABASE_URL`
+- `NEXA_SUPABASE_ANON_KEY`
+- `NEXA_TEST_A_EMAIL` / `NEXA_TEST_A_PASSWORD`
+- `NEXA_TEST_B_EMAIL` / `NEXA_TEST_B_PASSWORD`
+- `NEXA_TEST_C_EMAIL` / `NEXA_TEST_C_PASSWORD`
+
+The accounts must already exist in the staging Auth project and have completed any required email confirmation. The test uses only the public anon key and each account's own password; it does not use a service-role key. It verifies successful independent sign-ins, B's ability to create/read its private conversation, A's inability to read its conversation metadata, membership, or messages, and A's inability to insert a message there.
+
+To run the same check manually in a trusted environment with those variables set, run `npm run test:live-auth`. The test creates/reuses the direct conversation through the idempotent RPC and adds a clearly marked test message, so use dedicated test identities and a non-production project.
+
+## Current delivery status
+
+Phase 1 application source, Supabase migrations, RLS regression tests, and CI are present. Pull request #1 remains draft and must not be merged until the checks and manual account/device verification are complete.

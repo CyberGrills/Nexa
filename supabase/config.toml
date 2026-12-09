@@ -1,0 +1,11 @@
+#:schema https://supabase.com/schemas/config/v1
+
+project_id = "nexa"
+
+[db]
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
