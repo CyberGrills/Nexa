@@ -60,7 +60,7 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
-      - name: Verify two-account sign-in and private-chat isolation
+      - name: Verify three-account sign-in and private-chat isolation
         run: npm run test:live-auth
         env:
           NEXA_SUPABASE_URL: ${{ secrets.NEXA_SUPABASE_URL }}
