@@ -23,11 +23,11 @@ NEXA is built around reliable, private conversations. Preserve existing authenti
 
 ## Database security CI
 
-The pull-request database job starts a disposable, database-only Supabase stack. It excludes services not required by SQL migrations and pgTAP so CI does not need to boot the full local platform. It then resets the local database, applies all migrations, runs the pgTAP security suite, and checks concurrent direct-chat creation.
+The database job starts a disposable, database-only Supabase stack. It excludes services not required by SQL migrations and pgTAP so CI does not need to boot the full local platform. It then resets the local database, applies all migrations, runs the pgTAP security suite, and checks concurrent direct-chat creation.
 
 ## Optional live authentication and isolation test
 
-The live test is deliberately opt-in and must target a dedicated NEXA staging Supabase project, never production. It signs in three dedicated test identities:
+The live test is opt-in and must target a dedicated NEXA staging Supabase project, never production. It signs in three dedicated test identities:
 
 - **A:** outsider attempting to access B-C's private conversation.
 - **B:** owner creating and reading the private B-C conversation.
@@ -41,10 +41,12 @@ Set the repository variable `NEXA_LIVE_TEST_ENABLED=true` and configure these Gi
 - `NEXA_TEST_B_EMAIL` / `NEXA_TEST_B_PASSWORD`
 - `NEXA_TEST_C_EMAIL` / `NEXA_TEST_C_PASSWORD`
 
-The accounts must already exist in the staging Auth project and have completed any required email confirmation. The test uses only the public anon key and each account's own password; it does not use a service-role key. It verifies successful independent sign-ins, B's ability to create/read its private conversation, A's inability to read its conversation metadata, membership, or messages, and A's inability to insert a message there.
+The three accounts must already exist in the staging Auth project, have distinct user IDs, and have completed any required email confirmation. The test uses only the public anon key and each account's own password; it does not use a service-role key. It verifies independent sign-ins, B's ability to create/read its private conversation with C, A's inability to read conversation metadata, membership, or messages, and A's inability to insert a message there.
 
 To run the same check manually in a trusted environment with those variables set, run `npm run test:live-auth`. The test creates/reuses the direct conversation through the idempotent RPC and adds a clearly marked test message, so use dedicated test identities and a non-production project.
 
 ## Current delivery status
 
-Phase 1 application source, Supabase migrations, RLS regression tests, and CI are present. Pull request #1 remains draft and must not be merged until the checks and manual account/device verification are complete.
+Phase 1 application source, Supabase migrations, database RLS regression tests, concurrent direct-chat verification, and CI are merged. The post-merge typecheck/build and database-security jobs have passed on both `develop` and `feat/phase-1-app-foundation`.
+
+**Still pending:** the live three-account authentication and private-chat isolation job has not run because the staging project, repository variable, and dedicated test-account secrets have not yet been configured. Do not describe live multi-user isolation as verified until that job passes. The next release gate is staging setup followed by the live three-account test and real-device messaging verification.
